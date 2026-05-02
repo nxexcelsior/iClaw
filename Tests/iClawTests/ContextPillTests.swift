@@ -91,6 +91,38 @@ final class ContextPillTests: XCTestCase {
         state.dismiss()
     }
 
+    func testInputExactlyNineWordsDoesNotDismiss() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        state.onInputChanged("one two three four five six seven eight nine")
+        XCTAssertTrue(state.isVisible, "Exactly 9 words should not dismiss pill")
+        state.dismiss()
+    }
+
+    func testInputExactlyTenWordsDismisses() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        state.onInputChanged("one two three four five six seven eight nine ten")
+        XCTAssertFalse(state.isVisible, "Exactly 10 words should dismiss pill")
+    }
+
+    func testOnInputChangedWhenNotVisibleDoesNothing() {
+        let state = ContextPillState.shared
+        state.dismiss() // Ensure it's not visible
+        state.onInputChanged("one two three four five six seven eight nine ten eleven")
+        XCTAssertFalse(state.isVisible)
+        XCTAssertFalse(state.isAnchored)
+    }
+
+    func testInputWithMultipleSpacesIsHandledCorrectly() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        // 9 words, but with multiple spaces
+        state.onInputChanged("one  two   three    four five six seven eight nine")
+        XCTAssertTrue(state.isVisible, "Multiple spaces should be handled correctly and not count as extra words")
+        state.dismiss()
+    }
+
     // MARK: - PrimaryEntityExtractor
 
     func testExtractWeatherEntity() {
