@@ -153,4 +153,9 @@ public actor PreFetchScheduler {
 
     /// Current registration count (for testing).
     public var registrationCount: Int { entries.count }
+
+    /// Clears all registered entries. Primarily for testing.
+    public func clear() {
+        entries.removeAll()
+    }
 }
