@@ -259,95 +259,56 @@ public struct ReadEmailTool: CoreTool, ExtractableCoreTool, Sendable {
         let limit = AppConfig.maxReadEmailResults
         let snippetLimit = AppConfig.emailBodySnippetLimit
 
+        let query = buildMessageListQuery(for: intent, limit: limit)
+        let loop = buildProcessingLoop(limit: limit, snippetLimit: snippetLimit)
+
+        return """
+        tell application "Mail"
+            \(query)
+        \(loop)
+        end tell
+        """
+    }
+
+    private func buildMessageListQuery(for intent: ReadEmailIntent, limit: Int) -> String {
         switch intent {
         case .latest(let count):
             let fetchCount = min(count, limit)
-            return """
-            tell application "Mail"
-                set msgList to messages 1 thru \(fetchCount) of inbox
-                set output to ""
-                repeat with msg in msgList
-                    set msgSubject to subject of msg
-                    set msgSender to sender of msg
-                    set msgDate to date received of msg as string
-                    set msgRead to read status of msg
-                    set msgBody to content of msg
-                    if (length of msgBody) > \(snippetLimit) then
-                        set msgBody to text 1 thru \(snippetLimit) of msgBody
-                    end if
-                    set output to output & msgSubject & "||" & msgSender & "||" & msgDate & "||" & msgRead & "||" & msgBody & "<<END>>"
-                end repeat
-                return output
-            end tell
-            """
+            return "set msgList to messages 1 thru \(fetchCount) of inbox"
         case .unread:
-            return """
-            tell application "Mail"
-                set msgList to (messages of inbox whose read status is false)
-                set output to ""
-                set msgCount to 0
-                repeat with msg in msgList
-                    if msgCount ≥ \(limit) then exit repeat
-                    set msgSubject to subject of msg
-                    set msgSender to sender of msg
-                    set msgDate to date received of msg as string
-                    set msgBody to content of msg
-                    if (length of msgBody) > \(snippetLimit) then
-                        set msgBody to text 1 thru \(snippetLimit) of msgBody
-                    end if
-                    set output to output & msgSubject & "||" & msgSender & "||" & msgDate & "||false||" & msgBody & "<<END>>"
-                    set msgCount to msgCount + 1
-                end repeat
-                return output
-            end tell
-            """
+            return "set msgList to (messages of inbox whose read status is false)"
         case .search(let query):
-            let escaped = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            return """
-            tell application "Mail"
-                set msgList to (messages of inbox whose subject contains "\(escaped)" or content contains "\(escaped)")
-                set output to ""
-                set msgCount to 0
-                repeat with msg in msgList
-                    if msgCount ≥ \(limit) then exit repeat
-                    set msgSubject to subject of msg
-                    set msgSender to sender of msg
-                    set msgDate to date received of msg as string
-                    set msgRead to read status of msg
-                    set msgBody to content of msg
-                    if (length of msgBody) > \(snippetLimit) then
-                        set msgBody to text 1 thru \(snippetLimit) of msgBody
-                    end if
-                    set output to output & msgSubject & "||" & msgSender & "||" & msgDate & "||" & msgRead & "||" & msgBody & "<<END>>"
-                    set msgCount to msgCount + 1
-                end repeat
-                return output
-            end tell
-            """
+            let escaped = escapeAppleScriptString(query)
+            return "set msgList to (messages of inbox whose subject contains \"\(escaped)\" or content contains \"\(escaped)\")"
         case .fromSender(let name):
-            let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            return """
-            tell application "Mail"
-                set msgList to (messages of inbox whose sender contains "\(escaped)")
-                set output to ""
-                set msgCount to 0
-                repeat with msg in msgList
-                    if msgCount ≥ \(limit) then exit repeat
-                    set msgSubject to subject of msg
-                    set msgSender to sender of msg
-                    set msgDate to date received of msg as string
-                    set msgRead to read status of msg
-                    set msgBody to content of msg
-                    if (length of msgBody) > \(snippetLimit) then
-                        set msgBody to text 1 thru \(snippetLimit) of msgBody
-                    end if
-                    set output to output & msgSubject & "||" & msgSender & "||" & msgDate & "||" & msgRead & "||" & msgBody & "<<END>>"
-                    set msgCount to msgCount + 1
-                end repeat
-                return output
-            end tell
-            """
+            let escaped = escapeAppleScriptString(name)
+            return "set msgList to (messages of inbox whose sender contains \"\(escaped)\")"
         }
+    }
+
+    private func buildProcessingLoop(limit: Int, snippetLimit: Int) -> String {
+        return """
+            set output to ""
+            set msgCount to 0
+            repeat with msg in msgList
+                if msgCount ≥ \(limit) then exit repeat
+                set msgSubject to subject of msg
+                set msgSender to sender of msg
+                set msgDate to date received of msg as string
+                set msgRead to read status of msg
+                set msgBody to content of msg
+                if (length of msgBody) > \(snippetLimit) then
+                    set msgBody to text 1 thru \(snippetLimit) of msgBody
+                end if
+                set output to output & msgSubject & "||" & msgSender & "||" & msgDate & "||" & msgRead & "||" & msgBody & "<<END>>"
+                set msgCount to msgCount + 1
+            end repeat
+            return output
+        """
+    }
+
+    private func escapeAppleScriptString(_ string: String) -> String {
+        return string.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
     }
 
     // MARK: - AppleScript Execution
