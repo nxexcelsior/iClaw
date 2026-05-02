@@ -506,7 +506,7 @@ public struct AutomateTool: CoreTool, Sendable {
 
     /// Validates that a script is safe to execute by checking for dangerous operations.
     /// Uses pattern matching on the normalized source after compilation succeeds.
-    private static func validateScriptSafety(_ source: String) -> (safe: Bool, reason: String?) {
+    static func validateScriptSafety(_ source: String) -> (safe: Bool, reason: String?) {
         let normalized = source.lowercased()
 
         // Block dangerous patterns (checked after concatenation is resolved by the parser)
@@ -516,18 +516,34 @@ public struct AutomateTool: CoreTool, Sendable {
             }
         }
 
-        // Allowlist: only permit `tell application` targeting apps from the catalog
-        let tellPattern = try? NSRegularExpression(pattern: #"tell\s+application\s+"([^"]+)""#, options: .caseInsensitive)
-        let matches = tellPattern?.matches(in: source, range: NSRange(source.startIndex..., in: source)) ?? []
+        // Allowlist: only permit `tell application` targeting apps from the catalog.
+        // We check for 'tell application "NAME"' and block any 'tell application'
+        // that doesn't match this literal pattern with an allowed app name.
+        // This prevents dynamic application targeting like 'tell application (some_expr)'.
         let allowedApps = Set((catalog?.apps.map { $0.name.lowercased() } ?? []) + [
             "system events", "shortcuts events", "finder",
         ])
 
+        // Block 'tell application' variations that aren't literals from the allowlist.
+        // We look for any 'tell' directed at an application.
+        let tellAppRegex = try? NSRegularExpression(
+            pattern: #"\btell\s+(?:application|app)\s+("([^"]+)"|id\s+"[^"]+"|[^ \n\r]+)"#,
+            options: .caseInsensitive
+        )
+        let matches = tellAppRegex?.matches(in: source, range: NSRange(source.startIndex..., in: source)) ?? []
+
         for match in matches {
-            if let range = Range(match.range(at: 1), in: source) {
-                let appName = String(source[range]).lowercased()
-                if !allowedApps.contains(appName) {
-                    return (false, "Script targets unauthorized application: \(source[range])")
+            // Group 1 is the target (either "name", id "id", or an expression)
+            // Group 2 is the name only if it's a literal "name"
+            if match.numberOfRanges >= 3 {
+                if let nameRange = Range(match.range(at: 2), in: source) {
+                    let appName = String(source[nameRange]).lowercased()
+                    if !allowedApps.contains(appName) {
+                        return (false, "Script targets unauthorized application: \(appName)")
+                    }
+                } else if let targetRange = Range(match.range(at: 1), in: source) {
+                    let target = String(source[targetRange])
+                    return (false, "Dynamic or ID-based application targeting is not allowed: \(target)")
                 }
             }
         }

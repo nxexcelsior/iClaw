@@ -100,19 +100,11 @@ struct ShortcutsTool: Tool {
     }
 
     private func runShortcut(name: String, input: String?) async -> String {
-        let safeName = name
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
+        let safeName = AppleScriptUtilities.escapeString(name)
 
         let script: String
         if let input = input?.trimmingCharacters(in: .whitespaces), !input.isEmpty {
-            let safeInput = input
-                .replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "\"", with: "\\\"")
-                .replacingOccurrences(of: "\n", with: "\\n")
-                .replacingOccurrences(of: "\r", with: "\\r")
+            let safeInput = AppleScriptUtilities.escapeString(input)
             script = """
             tell application "Shortcuts Events"
                 run shortcut "\(safeName)" with input "\(safeInput)"
