@@ -6,11 +6,22 @@ struct ModelsSettingsView: View {
     @State private var config = BackendConfig.current
     @State private var isSwitching = false
     @State private var ollamaAvailable = false
+    @State private var lmstudioAvailable = false
 
     var body: some View {
         Form {
             Section(String(localized: "Model Backend", bundle: .iClawCore)) {
                 Picker(String(localized: "Backend", bundle: .iClawCore), selection: $config.kind) {
+                    HStack {
+                        Label("LM Studio", systemImage: "cube.box")
+                        if !lmstudioAvailable {
+                            Text("Not available", bundle: .iClawCore)
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .tag(BackendConfig.Kind.lmstudio)
+
                     HStack {
                         Label("Ollama", systemImage: "server.rack")
                         if !ollamaAvailable {
@@ -27,6 +38,10 @@ struct ModelsSettingsView: View {
                 .pickerStyle(.radioGroup)
                 .disabled(isSwitching)
                 .onChange(of: config.kind) { _, newKind in
+                    if newKind == .lmstudio && !lmstudioAvailable {
+                        config.kind = .appleIntelligence
+                        return
+                    }
                     if newKind == .ollama && !ollamaAvailable {
                         // Revert — can't select Ollama when unavailable
                         config.kind = .appleIntelligence
@@ -39,6 +54,15 @@ struct ModelsSettingsView: View {
 
             Section {
                 switch config.kind {
+                case .lmstudio:
+                    if !config.lmstudioModelName.isEmpty {
+                        LabeledContent(String(localized: "Model", bundle: .iClawCore), value: config.lmstudioModelName)
+                        LabeledContent(String(localized: "Context", bundle: .iClawCore), value: Self.formatTokenCount(config.lmstudioContextWindow))
+                    } else {
+                        Text("Auto-detected on launch. LM Studio must be running.", bundle: .iClawCore)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 case .ollama:
                     if !config.ollamaModelName.isEmpty {
                         LabeledContent(String(localized: "Model", bundle: .iClawCore), value: config.ollamaModelName)
@@ -55,12 +79,12 @@ struct ModelsSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if !ollamaAvailable {
-                    Text("Ollama is not installed or not running. Install from ollama.com and start the server to enable it.", bundle: .iClawCore)
+                if !ollamaAvailable && !lmstudioAvailable {
+                    Text("Ollama and LM Studio are not installed or not running. Start their server to enable them.", bundle: .iClawCore)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Ollama is preferred when available. Your selection is remembered across launches.", bundle: .iClawCore)
+                    Text("Local models are preferred when available. Your selection is remembered across launches.", bundle: .iClawCore)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -70,6 +94,7 @@ struct ModelsSettingsView: View {
         .scrollContentBackground(.hidden)
         .task {
             ollamaAvailable = OllamaStatus.shared.isAvailable
+            lmstudioAvailable = LMStudioStatus.shared.isAvailable
         }
     }
 

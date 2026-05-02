@@ -257,6 +257,11 @@ struct ChatMessageListView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 14, height: 14)
+                    } else if BackendConfig.current.kind == .lmstudio && !LLMAdapter.isUsingAFMFallback {
+                        Image(systemName: "cube.box")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 14, height: 14)
                     } else {
                         Image(systemName: "sparkles")
                             .font(.caption2)
@@ -476,7 +481,9 @@ struct ChatMessageListView: View {
     // MARK: - Message Parts
 
     private func messageAvatar(_ message: Message) -> some View {
-        let isOllama = message.modelName != nil && message.role != "user"
+        let isLocalModel = message.modelName != nil && message.role != "user"
+        let isLMStudio = message.modelName?.starts(with: "LM Studio") == true
+        let isOllama = isLocalModel && !isLMStudio
         let iconName: String = message.isError
             ? "exclamationmark.triangle.fill"
             : (message.source == "imessage" ? "message.fill" : (message.role == "user" ? "person.fill" : "sparkles"))
@@ -489,6 +496,12 @@ struct ChatMessageListView: View {
             .overlay {
                 if isOllama {
                     OllamaIcon.image
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 14, height: 14)
+                        .foregroundStyle(iconColor)
+                } else if isLMStudio {
+                    Image(systemName: "cube.box")
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 14, height: 14)
@@ -518,10 +531,16 @@ struct ChatMessageListView: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(color)
-            if message.modelName != nil, message.role != "user" {
-                Text("Ollama")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+            if let modelName = message.modelName, message.role != "user" {
+                if modelName.starts(with: "LM Studio") {
+                    Text("LM Studio")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    Text("Ollama")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
     }

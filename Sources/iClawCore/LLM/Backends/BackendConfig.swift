@@ -11,6 +11,7 @@ public struct BackendConfig: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case appleIntelligence
         case ollama
+        case lmstudio
     }
 
     /// The active backend.
@@ -30,6 +31,17 @@ public struct BackendConfig: Codable, Sendable, Equatable {
 
     /// Auto-detected context window size in tokens.
     public var ollamaContextWindow: Int = 8192
+
+    // MARK: - LM Studio Settings (auto-detected)
+
+    /// Base URL for the LM Studio HTTP API.
+    public var lmstudioBaseURL: String = "http://localhost:1234/v1"
+
+    /// Auto-detected model name.
+    public var lmstudioModelName: String = ""
+
+    /// Auto-detected context window size in tokens.
+    public var lmstudioContextWindow: Int = 8192
 
     // MARK: - Persistence
 
@@ -55,5 +67,10 @@ public struct BackendConfig: Codable, Sendable, Equatable {
     /// The parsed base URL for Ollama, or the default if invalid.
     public var ollamaURL: URL {
         URL(string: ollamaBaseURL) ?? URL(string: "http://localhost:11434")!
+    }
+
+    /// The parsed base URL for LM Studio, or the default if invalid.
+    public var lmstudioURL: URL {
+        URL(string: lmstudioBaseURL) ?? URL(string: "http://localhost:1234/v1")!
     }
 }

@@ -58,13 +58,14 @@ public actor LLMAdapter {
         switch config.kind {
         case .appleIntelligence: return "Apple Intelligence"
         case .ollama: return "Ollama"
+        case .lmstudio: return "LM Studio"
         }
     }
 
     /// Auto-detects the best LLM backend on launch.
     ///
     /// If the user has explicitly chosen a backend, that preference is honored
-    /// (provided it's available). Otherwise, Ollama is preferred when running,
+    /// (provided it's available). Otherwise, LM Studio and Ollama are preferred when running,
     /// falling back to Apple Intelligence.
     ///
     /// Called once from AppDelegate at startup.
@@ -74,10 +75,17 @@ public actor LLMAdapter {
         let config = BackendConfig.current
         let afmAvailable = await afmBackend.isAvailable()
         let ollamaDetected = await OllamaStatus.shared.autoDetect()
+        let lmstudioDetected = await LMStudioStatus.shared.autoDetect()
 
         // Honor explicit user preference if the chosen backend is available.
         if config.userOverride {
             switch config.kind {
+            case .lmstudio:
+                if let detected = lmstudioDetected {
+                    activateLMStudio(detected)
+                    return
+                }
+                // User wanted LM Studio but it's gone — fall through to auto-detect.
             case .ollama:
                 if let detected = ollamaDetected {
                     activateOllama(detected)
@@ -93,7 +101,12 @@ public actor LLMAdapter {
             }
         }
 
-        // Auto-detect: prefer Ollama, fall back to AFM.
+        // Auto-detect: prefer LM Studio, then Ollama, fall back to AFM.
+        if let detected = lmstudioDetected {
+            activateLMStudio(detected)
+            return
+        }
+
         if let detected = ollamaDetected {
             activateOllama(detected)
             return
@@ -103,11 +116,28 @@ public actor LLMAdapter {
             var newConfig = BackendConfig.current
             newConfig.kind = .appleIntelligence
             BackendConfig.current = newConfig
-            Log.model.info("LLMAdapter: using Apple Intelligence (Ollama not available)")
+            Log.model.info("LLMAdapter: using Apple Intelligence (Local models not available)")
             return
         }
 
-        Log.model.warning("LLMAdapter: no backend available (AFM unavailable, Ollama not detected)")
+        Log.model.warning("LLMAdapter: no backend available (AFM unavailable, Ollama/LMStudio not detected)")
+    }
+
+    /// Switches to the given LM Studio model, persists the config, and clears any fallback state.
+    private func activateLMStudio(_ detected: LMStudioStatus.DetectedModel) {
+        resetFallbackState()
+        let lmstudioBackend = LMStudioBackend(
+            baseURL: BackendConfig.current.lmstudioURL,
+            modelName: detected.name,
+            contextWindow: detected.contextWindow
+        )
+        backend = lmstudioBackend
+        var config = BackendConfig.current
+        config.kind = .lmstudio
+        config.lmstudioModelName = detected.name
+        config.lmstudioContextWindow = detected.contextWindow
+        BackendConfig.current = config
+        Log.model.info("LLMAdapter: using LM Studio (\(detected.name), ctx: \(detected.contextWindow))")
     }
 
     /// Switches to the given Ollama model, persists the config, and clears any fallback state.
@@ -148,13 +178,13 @@ public actor LLMAdapter {
     /// serving backend, not the user's configured preference.
     private static let _usingAFMFallback = Mutex(false)
 
-    /// `true` when Ollama was configured but unreachable, and we silently
+    /// `true` when Ollama or LM Studio was configured but unreachable, and we silently
     /// fell back to Apple Intelligence. The UI reads this to pick the correct icon.
     public nonisolated static var isUsingAFMFallback: Bool {
         _usingAFMFallback.withLock { $0 }
     }
 
-    /// Checks if an error indicates Ollama is unreachable (connection refused, timeout, etc.).
+    /// Checks if an error indicates Ollama or LM Studio is unreachable (connection refused, timeout, etc.).
     private nonisolated func isOllamaConnectivityError(_ error: Error) -> Bool {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain {
@@ -174,20 +204,20 @@ public actor LLMAdapter {
         return false
     }
 
-    /// Falls back to AFM when the active Ollama backend is unreachable.
+    /// Falls back to AFM when the active local backend is unreachable.
     /// Updates the backend in-place so subsequent calls go directly to AFM.
     private func fallbackToAFM() {
         backend = afmBackend
         Self._usingAFMFallback.withLock { $0 = true }
-        Log.model.warning("LLMAdapter: Ollama unreachable — falling back to Apple Intelligence")
+        Log.model.warning("LLMAdapter: Local backend unreachable — falling back to Apple Intelligence")
     }
 
-    /// Resets the fallback flag (called when Ollama is re-activated).
+    /// Resets the fallback flag (called when local backend is re-activated).
     private func resetFallbackState() {
         Self._usingAFMFallback.withLock { $0 = false }
     }
 
-    /// Executes a closure against the active backend. If the backend is Ollama and
+    /// Executes a closure against the active backend. If the backend is local and
     /// the call fails with a connectivity error, transparently retries with AFM.
     private func withOllamaFallback<T>(_ body: () async throws -> T, afmFallback: () async throws -> T) async throws -> T {
         guard !backend.isAFM else {
@@ -249,7 +279,7 @@ public actor LLMAdapter {
             }
         }
 
-        let backendName = backend.isAFM ? "AFM" : "Ollama"
+        let backendName = backend.isAFM ? "AFM" : (backend is LMStudioBackend ? "LM Studio" : "Ollama")
         do {
             // AFM path with tool support
             if backend.isAFM && !tools.isEmpty {
@@ -598,8 +628,9 @@ public actor LLMAdapter {
                     type: decodableType,
                     maxTokens: maxTokens
                 ) as! T
+                let backendStr = backend is LMStudioBackend ? "LM Studio" : "Ollama"
                 await recordLLMCall(collector, site: site, kind: "generateStructured",
-                                    backend: "Ollama", promptChars: promptChars,
+                                    backend: backendStr, promptChars: promptChars,
                                     responseChars: String(describing: result).count,
                                     start: start, error: nil)
                 return result
@@ -613,15 +644,16 @@ public actor LLMAdapter {
                     maxTokens: maxTokens,
                     sampling: effectiveSampling
                 )
+                let fallbackReason = backend is LMStudioBackend ? "fellback-from-lmstudio" : "fellback-from-ollama"
                 await recordLLMCall(collector, site: site, kind: "generateStructured",
                                     backend: "AFM", promptChars: promptChars,
                                     responseChars: String(describing: result).count,
-                                    start: start, error: "fellback-from-ollama")
+                                    start: start, error: fallbackReason)
                 return result
             }
         } catch {
             await recordLLMCall(collector, site: site, kind: "generateStructured",
-                                backend: backend.isAFM ? "AFM" : "Ollama",
+                                backend: backend.isAFM ? "AFM" : (backend is LMStudioBackend ? "LM Studio" : "Ollama"),
                                 promptChars: promptChars, responseChars: 0,
                                 start: start, error: String(describing: error))
             throw error
