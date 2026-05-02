@@ -169,18 +169,19 @@ enum SkillWidgetParser {
 
     // MARK: - Crypto Price
 
-    private static func parseCrypto(from ingredients: [String], responseText: String) -> (type: String, data: any Sendable)? {
-        // Look for conversion result in ingredients: "1 BTC = 87,432.15 USD"
-        let combined = ingredients.joined(separator: "\n") + "\n" + responseText
-
-        // Pattern: "NUMBER SYMBOL = NUMBER CURRENCY" or "SYMBOL: $NUMBER"
+    private static let cryptoPatterns: [NSRegularExpression] = {
         let patterns = [
             #"(\d+(?:\.\d+)?)\s+([A-Z]{2,5})\s*=\s*([\d,]+(?:\.\d+)?)\s+([A-Z]{3})"#,
             #"([A-Z]{2,5})\s*(?:is|:|=)\s*\$?([\d,]+(?:\.\d+)?)\s*([A-Z]{3})?"#
         ]
+        return patterns.compactMap { try? NSRegularExpression(pattern: $0) }
+    }()
 
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+    private static func parseCrypto(from ingredients: [String], responseText: String) -> (type: String, data: any Sendable)? {
+        // Look for conversion result in ingredients: "1 BTC = 87,432.15 USD"
+        let combined = ingredients.joined(separator: "\n") + "\n" + responseText
+
+        for regex in cryptoPatterns {
             let nsString = combined as NSString
             if let match = regex.firstMatch(in: combined, range: NSRange(location: 0, length: nsString.length)) {
                 if match.numberOfRanges >= 5 {
