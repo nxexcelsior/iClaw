@@ -36,6 +36,43 @@ final class ContextPillTests: XCTestCase {
         XCTAssertFalse(state.isAnchored)
     }
 
+    func testDismissWhenAnchored() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        state.toggleAnchor()
+        XCTAssertTrue(state.isAnchored)
+
+        state.dismiss()
+        XCTAssertFalse(state.isVisible)
+        XCTAssertFalse(state.isAnchored)
+    }
+
+    func testDismissMultipleTimes() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+
+        state.dismiss()
+        state.dismiss()
+        state.dismiss()
+
+        XCTAssertFalse(state.isVisible)
+        XCTAssertFalse(state.isAnchored)
+    }
+
+    func testDismissCancelsTask() async {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+
+        state.dismiss()
+
+        // 30 seconds / 60 steps = 0.5s per step
+        // We wait for 0.6 seconds to verify that the task doesn't execute its tick
+        try? await Task.sleep(nanoseconds: 600_000_000)
+
+        XCTAssertEqual(state.progress, 1.0)
+        XCTAssertFalse(state.isVisible)
+    }
+
     func testDisplayTextWithEntity() {
         let state = ContextPillState.shared
         state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
