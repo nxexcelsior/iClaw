@@ -65,6 +65,29 @@ final class ContextPillTests: XCTestCase {
         state.dismiss()
     }
 
+    func testToggleAnchorOnResetsProgress() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        state.progress = 0.5 // Simulate progress going down
+
+        state.toggleAnchor()
+        XCTAssertTrue(state.isAnchored)
+        XCTAssertEqual(state.progress, 1.0, "Progress should reset to full when anchored")
+        state.dismiss()
+    }
+
+    func testToggleAnchorOffRestartsCountdown() {
+        let state = ContextPillState.shared
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        state.toggleAnchor() // Turn anchor on
+
+        state.toggleAnchor() // Turn anchor off
+        XCTAssertFalse(state.isAnchored)
+        XCTAssertTrue(state.isVisible)
+        XCTAssertEqual(state.progress, 1.0, "Progress should be 1.0 when countdown restarts")
+        state.dismiss()
+    }
+
     // MARK: - Auto-Dismiss on Long Input
 
     func testShortInputDoesNotDismiss() {
