@@ -159,14 +159,18 @@ struct VisualEffectView: NSViewRepresentable {
 }
 #else
 struct VisualEffectView: UIViewRepresentable {
-    // On iOS, material/blendingMode are accepted but we use UIVisualEffectView
-    let material: Int // unused, kept for API compatibility
-    let blendingMode: Int // unused
+    enum Material {
+        case hudWindow
+    }
+    enum BlendingMode {
+        case withinWindow
+    }
+
+    // On iOS, material/blendingMode are accepted for API parity with macOS
+    // but the underlying implementation uses a fixed UIVisualEffectView style.
     var cornerRadius: CGFloat = 0
 
-    init(material: Int = 0, blendingMode: Int = 0, cornerRadius: CGFloat = 0) {
-        self.material = material
-        self.blendingMode = blendingMode
+    init(material: Material = .hudWindow, blendingMode: BlendingMode = .withinWindow, cornerRadius: CGFloat = 0) {
         self.cornerRadius = cornerRadius
     }
 
