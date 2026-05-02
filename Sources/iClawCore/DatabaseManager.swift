@@ -165,13 +165,12 @@ public final class DatabaseManager: Sendable {
                      .map { $0.0 }
     }
 
-    public func compactMemoriesIfNeeded() async throws {
+    public func compactMemoriesIfNeeded(summarizer: (@Sendable (String) async -> String)? = nil) async throws {
         let allMemories = try await dbQueue.read { db in
             try Memory.fetchAll(db)
         }
         
-        let totalChars = allMemories.map { $0.content.count }.reduce(0, +)
-        let tokenEstimate = totalChars / 4
+        let tokenEstimate = TokenEstimator.estimate(allMemories.map { $0.content }.joined(separator: " "))
         
         if tokenEstimate > 3500 { // Leave some room
             // Summarize oldest non-important memories
@@ -181,7 +180,7 @@ public final class DatabaseManager: Sendable {
             
             if !toSummarize.isEmpty {
                 let combinedText = toSummarize.map { $0.content }.joined(separator: "\n")
-                let summary = await SummarizationManager.shared.summarize(text: combinedText)
+                let summary = await summarizer?(combinedText) ?? SummarizationManager.shared.summarize(text: combinedText)
                 
                 try await dbQueue.write { db in
                     // Delete the old ones
