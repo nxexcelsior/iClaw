@@ -53,6 +53,79 @@ extension ExecutionEngine {
             options: []
         )
 
+    /// Common prompt-echo prefixes that slip through the BRAIN rules.
+    /// Pre-compiled to avoid recompilation inside the cleaning loop.
+    private static let leadingLeakRegexes: [NSRegularExpression] = {
+        let patterns = [
+            // "Tom Barrasso." / "Tom Barrasso here." / "Tom Barrasso, ..." —
+            // strip the name prefix. We DON'T require another capital to
+            // follow so pure-echo responses ("Tom Barrasso.") drop to empty
+            // and trigger the upstream extractive fallback.
+            // Negative lookahead excludes common discourse starters ("Sorry,",
+            // "Actually,", "Wait,", etc.) that share the capitalized-word-
+            // followed-by-comma shape but are part of the legitimate response,
+            // not a leaked name. Added 2026-04 after `testToolFailureGraceful-
+            // Degradation` regressed on "Sorry, weather unavailable."
+            #"^(?!(?:Sorry|Apologies|Actually|Honestly|Frankly|Wait|Well|Yeah|Yes|No|Nope|Sure|Okay|OK|Alright|Unfortunately|Thanks|Hey|Hi|Hello|Hmm|Uh|Um|Oh|Wow|Maybe|Perhaps|Fine|Great|Right)\b)[A-Z][a-zA-Z'\-]{1,20}(?:\s+[A-Z][a-zA-Z'\-]{1,20}){0,2}[.,]\s*"#,
+            // "Recent topics: ..." / "Active entities: ..." / "Turn: N"
+            #"^(?:Recent topics|Active entities|Recent data|Preferences|Turn)\s*:[^\n]*\n?"#,
+            // "Here's what I found:" + whitespace/newlines
+            #"^(?i:here'?s what i found)\s*:\s*"#,
+            // "Here's (a|the) (concise|helpful|possible|quick|direct|revised)
+            //  response:" plus bare "Here's the response:" / "Here's my response:"
+            #"^(?i:here'?s (?:a |the |my |your |what (?:it'?s|i'?ve|i) (?:got|found)|and\s)*(?:concise |helpful |possible |quick |direct |revised |thoughtful )?(?:response|answer|idea|take|output)(?:\s+for you)?:?)\s*"#,
+            // "The response should be:" / "The response is:"
+            #"^(?i:the (?:response|answer|output) (?:should be|is|would be|will be):?)\s*"#,
+            // "The user's message/question/request is/wants..." — narrator leak
+            #"^(?i:the (?:user'?s|following) (?:message|question|request|input|prompt))[^\n]*\n?"#,
+            // "Based on the documentation for the ..." — tool-narrator leak
+            #"^(?i:based on (?:the\s+)?documentation (?:for|of)[^\n]*)\n?"#,
+            // "**Here is the output:**" bold-block preamble
+            #"^\*\*[A-Z][^*\n]{3,40}:\*\*\s*\n?"#,
+            // "I can help with that!" + newline starters where the reply
+            // then asks for clarification instead of answering.
+            #"^(?i:i can help (?:you )?with that!?\s+)(?=could|please|can you|what)"#,
+            // "Sure thing!" / "Sure!" empty opener (strip only when followed
+            // by a "Here's..." preamble on the next line)
+            #"^(?i:sure(?:\s+thing)?!?)\s*(?=(?i:here'?s|the response))"#,
+            // "I don't have a tool ..." / "I don't have a tool for that."
+            #"^(?i:i don'?t have (?:a tool|a recipe|a data|a name|live data)[^.]*\.?)\s*"#,
+            // "No tool needed" / "No tool is needed"
+            #"^(?i:no tool (?:is )?needed[^.]*\.?)\s*"#,
+            // Clarification-directive echoes — the LLM sometimes quotes
+            // the gate's instruction to it verbatim.
+            #"^(?i:the user'?s message is too short[^\n]*)\n?"#,
+            #"^\[CLARIFY\][^\n]*\n?"#,
+            // `[INGREDIENT]` or bare `[TAG]`-prefixed echoes (e.g. `[MEMORY] …`
+            // or `[VERIFIED] …` leaking). Only strip when anchored at start.
+            #"^\[[A-Z_]{2,20}\][^\n]*\n?"#,
+            //
+            // --- Language-agnostic token/markup strippers (2026-04) ---
+            //
+            // "**Answer**" bold header — markdown token, universal.
+            #"^\*\*Answer\*\*\s*\n?"#,
+            // Chat-role markers. These are pattern tokens the model echoes
+            // from its training data regardless of the response language.
+            #"^\s*(?i:\*\*assistant\*\*:?|assistant:)\s*\n?"#,
+            #"^\s*<(?i:assistant)(?:\s+[^>]*)?>\s*"#,
+            // "<res>" / "<ans>" opening tags (closing handled by midResponseStrip).
+            #"^\s*<(?i:res|ans)>\s*\n?"#,
+            // "<body><h1>...</h1>" HTML block opener — HTML token, universal.
+            #"^\s*<body>\s*\n?<h1>[^<]*</h1>\s*\n?"#,
+            //
+            // NOTE (structural audit): We deliberately do NOT add English-
+            // phrase regexes here (e.g. "Sure! Here's a response", "Here is
+            // the response to the user's request", "Based on what I know").
+            // Those were brittle single-language patches. The durable fix
+            // is prompt-engineering (few-shot positive examples) + model
+            // upgrade, not accumulating phrase regexes. When the small
+            // AFM emits a preamble, it's a known small-model limitation;
+            // we accept the output and rely on the conversational-judge
+            // classifier (isSoftRefusalLadder) for semantic quality gates.
+        ]
+        return patterns.compactMap { try? NSRegularExpression(pattern: $0) }
+    }()
+
     func cleanLLMResponse(_ input: String) -> String {
         var cleaned = input
 
@@ -171,88 +244,19 @@ extension ExecutionEngine {
         // LLM prefacing with the user's name ("Tom Barrasso."), regurgi-
         // tating the state header line ("Recent topics: X. Your answer:
         // ..."), or starting with the "here/here's" tool-output idiom.
-        let leadingLeakPatterns: [String] = [
-            // "Tom Barrasso." / "Tom Barrasso here." / "Tom Barrasso, ..." —
-            // strip the name prefix. We DON'T require another capital to
-            // follow so pure-echo responses ("Tom Barrasso.") drop to empty
-            // and trigger the upstream extractive fallback.
-            // Negative lookahead excludes common discourse starters ("Sorry,",
-            // "Actually,", "Wait,", etc.) that share the capitalized-word-
-            // followed-by-comma shape but are part of the legitimate response,
-            // not a leaked name. Added 2026-04 after `testToolFailureGraceful-
-            // Degradation` regressed on "Sorry, weather unavailable."
-            #"^(?!(?:Sorry|Apologies|Actually|Honestly|Frankly|Wait|Well|Yeah|Yes|No|Nope|Sure|Okay|OK|Alright|Unfortunately|Thanks|Hey|Hi|Hello|Hmm|Uh|Um|Oh|Wow|Maybe|Perhaps|Fine|Great|Right)\b)[A-Z][a-zA-Z'\-]{1,20}(?:\s+[A-Z][a-zA-Z'\-]{1,20}){0,2}[.,]\s*"#,
-            // "Recent topics: ..." / "Active entities: ..." / "Turn: N"
-            #"^(?:Recent topics|Active entities|Recent data|Preferences|Turn)\s*:[^\n]*\n?"#,
-            // "Here's what I found:" + whitespace/newlines
-            #"^(?i:here'?s what i found)\s*:\s*"#,
-            // "Here's (a|the) (concise|helpful|possible|quick|direct|revised)
-            //  response:" plus bare "Here's the response:" / "Here's my response:"
-            #"^(?i:here'?s (?:a |the |my |your |what (?:it'?s|i'?ve|i) (?:got|found)|and\s)*(?:concise |helpful |possible |quick |direct |revised |thoughtful )?(?:response|answer|idea|take|output)(?:\s+for you)?:?)\s*"#,
-            // "The response should be:" / "The response is:"
-            #"^(?i:the (?:response|answer|output) (?:should be|is|would be|will be):?)\s*"#,
-            // "The user's message/question/request is/wants..." — narrator leak
-            #"^(?i:the (?:user'?s|following) (?:message|question|request|input|prompt))[^\n]*\n?"#,
-            // "Based on the documentation for the ..." — tool-narrator leak
-            #"^(?i:based on (?:the\s+)?documentation (?:for|of)[^\n]*)\n?"#,
-            // "**Here is the output:**" bold-block preamble
-            #"^\*\*[A-Z][^*\n]{3,40}:\*\*\s*\n?"#,
-            // "I can help with that!" + newline starters where the reply
-            // then asks for clarification instead of answering.
-            #"^(?i:i can help (?:you )?with that!?\s+)(?=could|please|can you|what)"#,
-            // "Sure thing!" / "Sure!" empty opener (strip only when followed
-            // by a "Here's..." preamble on the next line)
-            #"^(?i:sure(?:\s+thing)?!?)\s*(?=(?i:here'?s|the response))"#,
-            // "I don't have a tool ..." / "I don't have a tool for that."
-            #"^(?i:i don'?t have (?:a tool|a recipe|a data|a name|live data)[^.]*\.?)\s*"#,
-            // "No tool needed" / "No tool is needed"
-            #"^(?i:no tool (?:is )?needed[^.]*\.?)\s*"#,
-            // Clarification-directive echoes — the LLM sometimes quotes
-            // the gate's instruction to it verbatim.
-            #"^(?i:the user'?s message is too short[^\n]*)\n?"#,
-            #"^\[CLARIFY\][^\n]*\n?"#,
-            // `[INGREDIENT]` or bare `[TAG]`-prefixed echoes (e.g. `[MEMORY] …`
-            // or `[VERIFIED] …` leaking). Only strip when anchored at start.
-            #"^\[[A-Z_]{2,20}\][^\n]*\n?"#,
-            //
-            // --- Language-agnostic token/markup strippers (2026-04) ---
-            //
-            // "**Answer**" bold header — markdown token, universal.
-            #"^\*\*Answer\*\*\s*\n?"#,
-            // Chat-role markers. These are pattern tokens the model echoes
-            // from its training data regardless of the response language.
-            #"^\s*(?i:\*\*assistant\*\*:?|assistant:)\s*\n?"#,
-            #"^\s*<(?i:assistant)(?:\s+[^>]*)?>\s*"#,
-            // "<res>" / "<ans>" opening tags (closing handled by midResponseStrip).
-            #"^\s*<(?i:res|ans)>\s*\n?"#,
-            // "<body><h1>...</h1>" HTML block opener — HTML token, universal.
-            #"^\s*<body>\s*\n?<h1>[^<]*</h1>\s*\n?"#,
-            //
-            // NOTE (structural audit): We deliberately do NOT add English-
-            // phrase regexes here (e.g. "Sure! Here's a response", "Here is
-            // the response to the user's request", "Based on what I know").
-            // Those were brittle single-language patches. The durable fix
-            // is prompt-engineering (few-shot positive examples) + model
-            // upgrade, not accumulating phrase regexes. When the small
-            // AFM emits a preamble, it's a known small-model limitation;
-            // we accept the output and rely on the conversational-judge
-            // classifier (isSoftRefusalLadder) for semantic quality gates.
-        ]
         // Apply patterns in a fixed-point loop: each strip may reveal the
         // next pattern at position 0 (e.g. "Here's what I found:\n\n[CLARIFY]"
         // needs the first pattern to expose the second).
         for _ in 0..<3 {
             let before = cleaned
             cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
-            for pattern in leadingLeakPatterns {
-                if let regex = try? NSRegularExpression(pattern: pattern) {
-                    let range = NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned)
-                    if let first = regex.firstMatch(in: cleaned, options: [], range: range),
-                       first.range.location == 0 {
-                        cleaned = regex.stringByReplacingMatches(
-                            in: cleaned, options: [], range: first.range, withTemplate: ""
-                        )
-                    }
+            for regex in Self.leadingLeakRegexes {
+                let range = NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned)
+                if let first = regex.firstMatch(in: cleaned, options: [], range: range),
+                   first.range.location == 0 {
+                    cleaned = regex.stringByReplacingMatches(
+                        in: cleaned, options: [], range: first.range, withTemplate: ""
+                    )
                 }
             }
             if cleaned == before { break }
