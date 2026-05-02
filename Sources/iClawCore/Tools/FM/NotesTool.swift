@@ -112,9 +112,7 @@ public struct NotesTool: CoreTool, ExtractableCoreTool, Sendable {
     // MARK: - Search
 
     private func searchNotes(title: String) async -> ToolIO {
-        let escaped = title
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
+        let escaped = AppleScriptUtilities.escapeString(title)
         do {
             let result = try await UserScriptRunner.run("tell application \"Notes\" to get name of every note whose name contains \"\(escaped)\"")
             return ToolIO(text: result, status: .ok, isVerifiedData: true)
@@ -154,13 +152,7 @@ public struct NotesTool: CoreTool, ExtractableCoreTool, Sendable {
     // MARK: - Helpers
 
     private func escapeForAppleScript(title: String, body: String) -> (title: String, body: String) {
-        func escape(_ s: String) -> String {
-            s.replacingOccurrences(of: "\\", with: "\\\\")
-             .replacingOccurrences(of: "\"", with: "\\\"")
-             .replacingOccurrences(of: "\n", with: "\\n")
-             .replacingOccurrences(of: "\r", with: "\\r")
-        }
-        return (escape(title), escape(body))
+        return (AppleScriptUtilities.escapeString(title), AppleScriptUtilities.escapeString(body))
     }
 }
 #endif

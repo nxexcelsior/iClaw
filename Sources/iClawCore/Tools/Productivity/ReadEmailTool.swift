@@ -302,7 +302,7 @@ public struct ReadEmailTool: CoreTool, ExtractableCoreTool, Sendable {
             end tell
             """
         case .search(let query):
-            let escaped = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let escaped = AppleScriptUtilities.escapeString(query)
             return """
             tell application "Mail"
                 set msgList to (messages of inbox whose subject contains "\(escaped)" or content contains "\(escaped)")
@@ -325,7 +325,7 @@ public struct ReadEmailTool: CoreTool, ExtractableCoreTool, Sendable {
             end tell
             """
         case .fromSender(let name):
-            let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let escaped = AppleScriptUtilities.escapeString(name)
             return """
             tell application "Mail"
                 set msgList to (messages of inbox whose sender contains "\(escaped)")

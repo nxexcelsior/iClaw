@@ -101,14 +101,8 @@ public struct MessagesTool: CoreTool, ExtractableCoreTool, Sendable {
 
     #if !MAS_BUILD
     private func sendViaAppleScript(recipient: String, message: String) async -> Bool {
-        let safeRecipient = recipient
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        let safeMessage = message
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
+        let safeRecipient = AppleScriptUtilities.escapeString(recipient)
+        let safeMessage = AppleScriptUtilities.escapeString(message)
 
         let script = """
         tell application "Messages"
