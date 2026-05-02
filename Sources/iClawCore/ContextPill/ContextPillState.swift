@@ -28,7 +28,7 @@ public class ContextPillState {
     public var progress: CGFloat = 1.0
 
     /// How long the pill stays visible (seconds).
-    public let duration: TimeInterval = 30
+    public var duration: TimeInterval = 30
 
     /// The auto-dismiss task.
     @ObservationIgnored private var dismissTask: Task<Void, Never>?
