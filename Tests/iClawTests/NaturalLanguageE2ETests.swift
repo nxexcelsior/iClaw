@@ -210,12 +210,12 @@ final class NaturalLanguageE2ETests: XCTestCase {
         PromptCase(input: "email Sarah saying I'll be late",           expectedTool: "Email", category: "Email"),
         PromptCase(input: "compose an email about project update",     expectedTool: "Email", category: "Email"),
 
-        // TODO: Re-enable when Write/Rewrite tools are registered in v2
-        // PromptCase(input: "fix the grammar in this: he dont know nothing",  expectedTool: "Rewrite", category: "Rewrite"),
-        // PromptCase(input: "proofread my essay",                             expectedTool: "Rewrite", category: "Rewrite"),
-        // PromptCase(input: "spellcheck this paragraph",                      expectedTool: "Rewrite", category: "Rewrite"),
-        // PromptCase(input: "write a haiku about the ocean",                  expectedTool: "Write",   category: "Write"),
-        // PromptCase(input: "write me 3 paragraphs about climate change",     expectedTool: "Write",   category: "Write"),
+                // Re-enabled Write/Rewrite tools
+        PromptCase(input: "fix the grammar in this: he dont know nothing",  expectedTool: "Rewrite", category: "Rewrite"),
+        PromptCase(input: "proofread my essay",                             expectedTool: "Rewrite", category: "Rewrite"),
+        PromptCase(input: "spellcheck this paragraph",                      expectedTool: "Rewrite", category: "Rewrite"),
+        PromptCase(input: "write a haiku about the ocean",                  expectedTool: "Write",   category: "Write"),
+        PromptCase(input: "write me 3 paragraphs about climate change",     expectedTool: "Write",   category: "Write"),
 
         // ——— WebFetch with URL (3) ———
         PromptCase(input: "fetch https://example.com",                 expectedTool: "WebFetch", category: "WebFetch"),
@@ -787,11 +787,11 @@ final class NaturalLanguageE2ETests: XCTestCase {
         }
     }
 
-    /// Verifies Write/Email disambiguation — Write is disabled (not in LabelRegistry),
-    /// so creative writing prompts route to other tools. Email prompts must still route to Email.
+    /// Verifies Write/Email disambiguation
+    /// Write prompts route to Write tool, Email prompts must still route to Email.
     func testWriteSynonymsRouteToWriteNotEmail() async throws {
-        // Write tool is disabled (not in LabelRegistry). These prompts may route to
-        // Poem skill, Email, or conversational. Just verify they don't crash.
+        // Write tool should correctly handle these prompts.
+
         let writeCases = [
             "write me 3 paragraphs about climate change",
             "write a story about dragons",
@@ -816,7 +816,8 @@ final class NaturalLanguageE2ETests: XCTestCase {
             )
 
             let result = await engine.run(input: input)
-            // Write is disabled — just verify no crash and no error
+            let invoked = spies.first { $0.invocations.count > 0 }
+            XCTAssertEqual(invoked?.name, "Write", "'\(input)' should route to Write")
             XCTAssertFalse(result.isError, "'\(input)' should not produce an error")
         }
 
