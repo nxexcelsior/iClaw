@@ -47,10 +47,44 @@ final class ConversationSearchTests: XCTestCase {
         let db = try makeDB()
         try await insertPair(db: db, user: "test query", agent: "response")
 
-        // Should not crash with FTS5 special chars
+        // Should not crash with FTS5 special chars and still match "test"
         let results = try await db.searchMemoriesText(query: "test\" OR *:^()")
-        // May or may not match, but should not throw
-        _ = results
+        XCTAssertFalse(results.isEmpty, "Query with special characters should still match valid alphanumeric terms")
+        XCTAssertEqual(results.first?.memory.content, "test query")
+    }
+
+    func testFTSSearchDropsReservedWords() async throws {
+        let db = try makeDB()
+        try await insertPair(db: db, user: "test query with valid words", agent: "response")
+
+        // The reserved words "AND", "OR", "NOT", "NEAR" should be dropped
+        let results = try await db.searchMemoriesText(query: "AND test OR NOT NEAR")
+        XCTAssertFalse(results.isEmpty, "Query with reserved words should drop them and match the valid term")
+        XCTAssertEqual(results.first?.memory.content, "test query with valid words")
+    }
+
+    func testFTSSearchOnlyReservedWordsReturnsEmpty() async throws {
+        let db = try makeDB()
+        try await insertPair(db: db, user: "test query", agent: "response")
+
+        let results = try await db.searchMemoriesText(query: "AND OR NOT NEAR")
+        XCTAssertTrue(results.isEmpty, "Query containing only reserved words should return empty array")
+    }
+
+    func testFTSSearchOnlyNonAlphanumericWordsReturnsEmpty() async throws {
+        let db = try makeDB()
+        try await insertPair(db: db, user: "test query", agent: "response")
+
+        let results = try await db.searchMemoriesText(query: "!!! ??? @#$")
+        XCTAssertTrue(results.isEmpty, "Query containing only non-alphanumeric words should return empty array")
+    }
+
+    func testFTSSearchOnlySpecialCharactersReturnsEmpty() async throws {
+        let db = try makeDB()
+        try await insertPair(db: db, user: "test query", agent: "response")
+
+        let results = try await db.searchMemoriesText(query: "\":*^(){}")
+        XCTAssertTrue(results.isEmpty, "Query containing only stripped special characters should return empty array")
     }
 
     func testFTSSearchPagination() async throws {
