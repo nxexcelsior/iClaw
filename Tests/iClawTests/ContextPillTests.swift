@@ -50,6 +50,91 @@ final class ContextPillTests: XCTestCase {
         state.dismiss()
     }
 
+    func testShowAutoDismissesAfterDuration() async throws {
+        let state = ContextPillState.shared
+        let originalDuration = state.duration
+        state.duration = 0.5 // Short duration for test
+
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        XCTAssertTrue(state.isVisible)
+        XCTAssertFalse(state.isAnchored)
+        XCTAssertEqual(state.progress, 1.0)
+
+        // Wait slightly longer than the duration
+        try await Task.sleep(nanoseconds: 600_000_000) // 0.6 seconds
+
+        XCTAssertFalse(state.isVisible, "Pill should auto-dismiss after duration")
+
+        // Restore duration
+        state.duration = originalDuration
+        state.dismiss()
+    }
+
+    func testShowProgressUpdates() async throws {
+        let state = ContextPillState.shared
+        let originalDuration = state.duration
+        state.duration = 1.0 // 1 second for test
+
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+        XCTAssertEqual(state.progress, 1.0)
+
+        // Wait for half the duration
+        try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+
+        XCTAssertLessThan(state.progress, 1.0, "Progress should decrease over time")
+        XCTAssertGreaterThan(state.progress, 0.0, "Progress should not be zero yet")
+
+        // Restore duration
+        state.duration = originalDuration
+        state.dismiss()
+    }
+
+    func testShowStopsCountdownWhenAnchored() async throws {
+        let state = ContextPillState.shared
+        let originalDuration = state.duration
+        state.duration = 0.5 // Short duration
+
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+
+        // Toggle anchor before duration completes
+        state.toggleAnchor()
+
+        // Wait longer than duration
+        try await Task.sleep(nanoseconds: 600_000_000) // 0.6 seconds
+
+        XCTAssertTrue(state.isVisible, "Anchored pill should not auto-dismiss")
+        XCTAssertTrue(state.isAnchored)
+        XCTAssertEqual(state.progress, 1.0, "Progress should remain full when anchored")
+
+        // Restore duration
+        state.duration = originalDuration
+        state.dismiss()
+    }
+
+    func testShowCancelsPreviousCountdown() async throws {
+        let state = ContextPillState.shared
+        let originalDuration = state.duration
+        state.duration = 0.5 // Short duration
+
+        state.show(toolName: "Weather", primaryEntity: "Paris", toolIcon: "cloud.sun")
+
+        // Wait partially through the first duration
+        try await Task.sleep(nanoseconds: 300_000_000) // 0.3 seconds
+
+        // Show again to restart the countdown
+        state.show(toolName: "Stocks", primaryEntity: "AAPL", toolIcon: "chart.line.uptrend.xyaxis")
+
+        // Wait until original duration would have expired, but new one shouldn't
+        try await Task.sleep(nanoseconds: 300_000_000) // Total 0.6s since first show
+
+        XCTAssertTrue(state.isVisible, "Pill should still be visible because countdown was restarted")
+        XCTAssertEqual(state.toolName, "Stocks")
+
+        // Restore duration
+        state.duration = originalDuration
+        state.dismiss()
+    }
+
     // MARK: - Anchor Behavior
 
     func testToggleAnchor() {
