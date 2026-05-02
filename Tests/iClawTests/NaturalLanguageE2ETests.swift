@@ -210,12 +210,11 @@ final class NaturalLanguageE2ETests: XCTestCase {
         PromptCase(input: "email Sarah saying I'll be late",           expectedTool: "Email", category: "Email"),
         PromptCase(input: "compose an email about project update",     expectedTool: "Email", category: "Email"),
 
-        // TODO: Re-enable when Write/Rewrite tools are registered in v2
-        // PromptCase(input: "fix the grammar in this: he dont know nothing",  expectedTool: "Rewrite", category: "Rewrite"),
-        // PromptCase(input: "proofread my essay",                             expectedTool: "Rewrite", category: "Rewrite"),
-        // PromptCase(input: "spellcheck this paragraph",                      expectedTool: "Rewrite", category: "Rewrite"),
-        // PromptCase(input: "write a haiku about the ocean",                  expectedTool: "Write",   category: "Write"),
-        // PromptCase(input: "write me 3 paragraphs about climate change",     expectedTool: "Write",   category: "Write"),
+        PromptCase(input: "fix the grammar in this: he dont know nothing",  expectedTool: "Rewrite", category: "Rewrite"),
+        PromptCase(input: "proofread my essay",                             expectedTool: "Rewrite", category: "Rewrite"),
+        PromptCase(input: "spellcheck this paragraph",                      expectedTool: "Rewrite", category: "Rewrite"),
+        PromptCase(input: "write a haiku about the ocean",                  expectedTool: "Write",   category: "Write"),
+        PromptCase(input: "write me 3 paragraphs about climate change",     expectedTool: "Write",   category: "Write"),
 
         // ——— WebFetch with URL (3) ———
         PromptCase(input: "fetch https://example.com",                 expectedTool: "WebFetch", category: "WebFetch"),
@@ -413,10 +412,9 @@ final class NaturalLanguageE2ETests: XCTestCase {
             ("roll dice",                "Random",     "synonym"),
             ("pick a number",            "Random",     "synonym"),
 
-            // TODO: Re-enable when Rewrite tool is registered in v2
-            // ("spellcheck this text",     "Rewrite",    "synonym"),
-            // ("proofread my essay",       "Rewrite",    "synonym"),
-            // ("fix my grammar please",    "Rewrite",    "synonym"),
+            ("spellcheck this text",     "Rewrite",    "synonym"),
+            ("proofread my essay",       "Rewrite",    "synonym"),
+            ("fix my grammar please",    "Rewrite",    "synonym"),
 
             // Chip → Create
             ("#create a cat",            "Create",     "chip"),
