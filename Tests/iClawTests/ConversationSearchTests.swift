@@ -113,6 +113,54 @@ final class ConversationSearchTests: XCTestCase {
         XCTAssertEqual(pair?.content, "Hello world")
     }
 
+    func testFetchMemoryPairWithNilIDReturnsNil() async throws {
+        let db = try makeDB()
+        let memory = Memory(id: nil, role: "user", content: "Test", embedding: nil, created_at: Date(), is_important: false)
+        let pair = try await db.fetchMemoryPair(for: memory)
+        XCTAssertNil(pair)
+    }
+
+    func testFetchMemoryPairNoPartnerReturnsNil() async throws {
+        let db = try makeDB()
+        let userMem = Memory(id: nil, role: "user", content: "Hello", embedding: nil, created_at: Date(), is_important: false)
+        let savedUserMem = try await db.saveMemory(userMem)
+
+        let pairForUser = try await db.fetchMemoryPair(for: savedUserMem)
+        XCTAssertNil(pairForUser)
+
+        let agentMem = Memory(id: nil, role: "agent", content: "Hi", embedding: nil, created_at: Date(), is_important: false)
+        let savedAgentMem = try await db.saveMemory(agentMem)
+
+        // Delete the user mem so agent has no preceding user mem
+        try await db.deleteMemory(id: savedUserMem.id!)
+
+        let pairForAgent = try await db.fetchMemoryPair(for: savedAgentMem)
+        XCTAssertNil(pairForAgent)
+    }
+
+    func testFetchMemoryPairMultipleMemoriesReturnsClosest() async throws {
+        let db = try makeDB()
+        let userMem1 = Memory(id: nil, role: "user", content: "User 1", embedding: nil, created_at: Date(), is_important: false)
+        let agentMem1 = Memory(id: nil, role: "agent", content: "Agent 1", embedding: nil, created_at: Date(), is_important: false)
+        let userMem2 = Memory(id: nil, role: "user", content: "User 2", embedding: nil, created_at: Date(), is_important: false)
+        let agentMem2 = Memory(id: nil, role: "agent", content: "Agent 2", embedding: nil, created_at: Date(), is_important: false)
+
+        let savedUserMem1 = try await db.saveMemory(userMem1)
+        let savedAgentMem1 = try await db.saveMemory(agentMem1)
+        let savedUserMem2 = try await db.saveMemory(userMem2)
+        let savedAgentMem2 = try await db.saveMemory(agentMem2)
+
+        // For userMem1, the closest subsequent agent memory is agentMem1
+        let pair1 = try await db.fetchMemoryPair(for: savedUserMem1)
+        XCTAssertNotNil(pair1)
+        XCTAssertEqual(pair1?.id, savedAgentMem1.id)
+
+        // For agentMem2, the closest preceding user memory is userMem2
+        let pair2 = try await db.fetchMemoryPair(for: savedAgentMem2)
+        XCTAssertNotNil(pair2)
+        XCTAssertEqual(pair2?.id, savedUserMem2.id)
+    }
+
     // MARK: - FTS5 Trigger Sync Tests
 
     func testFTSTriggerOnInsert() async throws {
