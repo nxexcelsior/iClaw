@@ -65,6 +65,22 @@ struct ConsentGateTests {
         #expect(result == .approved)
     }
 
+    @Test("Test-mode alwaysApprove approves destructive and requiresConsent")
+    func testModeAlwaysApprove() async {
+        let prev = ConsentManager.shared.testModePolicy
+        ConsentManager.shared.testModePolicy = .alwaysApprove
+        defer { ConsentManager.shared.testModePolicy = prev }
+
+        let destructive = await ConsentManager.shared.requestConsent(
+            policy: .destructive(description: "wipe"), toolName: "audit"
+        )
+        let requiresConsent = await ConsentManager.shared.requestConsent(
+            policy: .requiresConsent(description: "send"), toolName: "audit"
+        )
+        #expect(destructive == .approved)
+        #expect(requiresConsent == .approved)
+    }
+
     @Test("Test-mode alwaysDeny blocks destructive and requiresConsent")
     func testModeDenyBlocksNonSafe() async {
         let prev = ConsentManager.shared.testModePolicy
@@ -79,6 +95,45 @@ struct ConsentGateTests {
         )
         #expect(destructive == .denied)
         #expect(requiresConsent == .denied)
+    }
+
+    @Test("autoApproveActions approves requiresConsent without UI")
+    func autoApproveActionsApprovesNonDestructive() async {
+        let prevTestMode = ConsentManager.shared.testModePolicy
+        let prevAutoApprove = ConsentManager.shared.autoApproveActions
+
+        ConsentManager.shared.testModePolicy = nil
+        ConsentManager.shared.autoApproveActions = true
+        defer {
+            ConsentManager.shared.testModePolicy = prevTestMode
+            ConsentManager.shared.autoApproveActions = prevAutoApprove
+        }
+
+        let result = await ConsentManager.shared.requestConsent(
+            policy: .requiresConsent(description: "send"), toolName: "audit"
+        )
+        #expect(result == .approved)
+    }
+
+    @Test("headless mode blocks requiresConsent when autoApprove is false")
+    func headlessModeBlocksWhenAutoApproveDisabled() async {
+        let prevTestMode = ConsentManager.shared.testModePolicy
+        let prevAutoApprove = ConsentManager.shared.autoApproveActions
+        let prevHeadless = ToolRegistry.headlessMode
+
+        ConsentManager.shared.testModePolicy = nil
+        ConsentManager.shared.autoApproveActions = false
+        ToolRegistry.headlessMode = true
+        defer {
+            ConsentManager.shared.testModePolicy = prevTestMode
+            ConsentManager.shared.autoApproveActions = prevAutoApprove
+            ToolRegistry.headlessMode = prevHeadless
+        }
+
+        let result = await ConsentManager.shared.requestConsent(
+            policy: .requiresConsent(description: "send"), toolName: "audit"
+        )
+        #expect(result == .denied)
     }
 
     @Test("autoApproveActions never bypasses destructive in headless mode")
@@ -100,6 +155,30 @@ struct ConsentGateTests {
         // then headlessMode triggers the safety-net denial (step 4).
         let result = await ConsentManager.shared.requestConsent(
             policy: .destructive(description: "wipe"), toolName: "audit"
+        )
+        #expect(result == .denied)
+    }
+
+    @Test("Test-mode byTool falls through if tool not found")
+    func testModeByToolFallsThrough() async {
+        let prevTestMode = ConsentManager.shared.testModePolicy
+        let prevAutoApprove = ConsentManager.shared.autoApproveActions
+        let prevHeadless = ToolRegistry.headlessMode
+
+        ConsentManager.shared.testModePolicy = .byTool([
+            "allow_me": .approved
+        ])
+        ConsentManager.shared.autoApproveActions = false
+        ToolRegistry.headlessMode = true
+        defer {
+            ConsentManager.shared.testModePolicy = prevTestMode
+            ConsentManager.shared.autoApproveActions = prevAutoApprove
+            ToolRegistry.headlessMode = prevHeadless
+        }
+
+        // Action falls through to headless mode safety net, where it will be denied
+        let result = await ConsentManager.shared.requestConsent(
+            policy: .requiresConsent(description: "send"), toolName: "not_listed_tool"
         )
         #expect(result == .denied)
     }
