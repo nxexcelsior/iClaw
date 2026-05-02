@@ -325,6 +325,8 @@ final class WidgetStressRunner: @unchecked Sendable {
             planner: ExecutionPlanner()
         )
 
+        let encoder = JSONEncoder()
+
         for (i, prompt) in prompts.enumerated() {
             guard !Task.isCancelled else { break }
 
@@ -373,7 +375,7 @@ final class WidgetStressRunner: @unchecked Sendable {
             // Encode DynamicWidgetData to JSON for Codable storage + view rendering
             var widgetDataJSON: Data?
             if let dw = widgetData as? DynamicWidgetData {
-                widgetDataJSON = try? JSONEncoder().encode(dw)
+                widgetDataJSON = try? encoder.encode(dw)
             }
 
             results.append(WidgetResult(
@@ -409,6 +411,8 @@ final class WidgetStressRunner: @unchecked Sendable {
             .filter { $0.element.widgetType == "DynamicWidget" && $0.element.widgetDataJSON != nil }
             .map(\.offset)
 
+        let decoder = JSONDecoder()
+
         for batchStart in stride(from: 0, to: widgetIndices.count, by: Self.judgingBatchSize) {
             guard !Task.isCancelled else { break }
             let batchEnd = min(batchStart + Self.judgingBatchSize, widgetIndices.count)
@@ -420,7 +424,7 @@ final class WidgetStressRunner: @unchecked Sendable {
                 // Describe the widget blocks for the judge
                 let blockDesc: String
                 if let data = r.widgetDataJSON,
-                   let dw = try? JSONDecoder().decode(DynamicWidgetData.self, from: data) {
+                   let dw = try? decoder.decode(DynamicWidgetData.self, from: data) {
                     blockDesc = dw.blocks.map { describeBlock($0) }.joined(separator: ", ")
                 } else {
                     blockDesc = "unknown"
