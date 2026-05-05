@@ -1,0 +1,4 @@
+## 2026-05-05 - Use GRDB FTS5Pattern to prevent FTS5 Injection Vulnerabilities
+**Vulnerability:** The application used manual string filtering and sanitization (stripping specific characters and logic keywords) to construct queries for GRDB's Full-Text Search (FTS5). This is prone to FTS5 injection vulnerabilities, where an attacker can craft a query that breaks the expected FTS5 SQL syntax, leading to potential app crashes or bypass of search restrictions.
+**Learning:** Manual input sanitization for complex SQL syntaxes like FTS5 is almost never complete. Edge cases might easily sneak through regex or simple character replacements. Built-in mechanisms provided by SQLite and ORMs should be used instead.
+**Prevention:** Always rely on GRDB’s built-in structural query mechanisms for FTS, specifically `FTS5Pattern(matchingAllPrefixesIn:)` or `FTS5Pattern(matchingAnyTokenIn:)`. These methods properly sanitize the queries, handling escaping safely.
