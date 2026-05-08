@@ -114,7 +114,7 @@ public actor LLMAdapter {
     private func activateOllama(_ detected: OllamaStatus.DetectedModel) {
         resetFallbackState()
         let ollamaBackend = OllamaBackend(
-            baseURL: URL(string: "http://localhost:11434")!,
+            baseURL: URL(string: "http://127.0.0.1:11434")!,
             modelName: detected.name,
             contextWindow: detected.contextWindow
         )
