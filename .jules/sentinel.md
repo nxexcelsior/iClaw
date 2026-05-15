@@ -1,0 +1,4 @@
+## 2024-03-24 - Option Injection in SpotlightTool
+**Vulnerability:** The SpotlightTool passed user input directly to the `mdfind` command using Process(). `mdfind` does not support the `--` option terminator, meaning any query starting with a dash (`-`) is interpreted as an option/flag, allowing for option injection vulnerabilities when making system calls.
+**Learning:** Certain command-line utilities (like `mdfind`) do not honor the `--` terminator convention. Relying on `--` as a catch-all defense against option injection is insufficient for these tools, and user input beginning with a dash can still be interpreted as command-line flags.
+**Prevention:** Explicitly validate that user-provided arguments intended to be positional or search queries do not start with a dash (`-`). Use explicit prefix checking before passing user data to `Process()` when dealing with such tools.
