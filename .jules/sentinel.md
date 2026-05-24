@@ -1,0 +1,4 @@
+## 2024-03-24 - [Localhost Network Binding DNS-Rebinding Vulnerability]
+**Vulnerability:** Found hardcoded `http://localhost:11434` endpoints when configuring the Ollama local LLM backend.
+**Learning:** Using `localhost` for local network connections can be susceptible to DNS-rebinding or spoofing vulnerabilities, allowing attackers to route requests intended for local services to external malicious servers, or vice versa.
+**Prevention:** Always explicitly use the loopback IP `127.0.0.1` instead of `localhost` when establishing secure local connections, especially in critical communication paths such as proxy or local LLM integrations.
