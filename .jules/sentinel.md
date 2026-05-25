@@ -1,0 +1,4 @@
+## 2024-11-20 - Fix DNS Rebinding Risk by Using IP Instead of Localhost
+**Vulnerability:** Connecting to local LLM backend APIs using `localhost` instead of the loopback IP `127.0.0.1` exposes the application to DNS rebinding attacks and spoofing vulnerabilities.
+**Learning:** `localhost` is not necessarily mapped to `127.0.0.1` and can be hijacked or resolved differently based on DNS resolution context. To securely confine local network connections and avoid DNS-rebinding, explicitly using `127.0.0.1` is safer.
+**Prevention:** Always hardcode `127.0.0.1` (or `::1` for IPv6) instead of `localhost` when establishing secure local connections, particularly to backend services like Ollama.
