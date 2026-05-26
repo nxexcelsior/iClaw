@@ -17,9 +17,18 @@ struct SpotlightTool: Tool {
     var parameters: GenerationSchema { Arguments.generationSchema }
 
     func call(arguments input: SpotlightInput) async throws -> String {
+        // mdfind does not support '--' as an option terminator and will interpret
+        // dash-prefixed strings as options. We must block them to prevent injection.
+        if input.query.trimmingCharacters(in: .whitespaces).hasPrefix("-") {
+            throw ToolError.inputInvalid(
+                reason: "Query cannot start with a dash.",
+                suggestion: "Remove the leading dash from your search query."
+            )
+        }
+
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        task.arguments = ["--", input.query]
+        task.arguments = [input.query]
 
         let pipe = Pipe()
         task.standardOutput = pipe

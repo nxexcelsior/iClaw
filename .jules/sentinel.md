@@ -1,0 +1,4 @@
+## 2025-02-23 - [mdfind Option Injection]
+**Vulnerability:** The SpotlightTool passed user-controlled queries directly to the `mdfind` command. A user could input a query starting with a dash, which `mdfind` interprets as an option, leading to command/option injection. The code incorrectly assumed `--` would terminate options.
+**Learning:** The `mdfind` command line tool on macOS does not support the standard `--` option terminator. Any string starting with a dash, even after `--`, is treated as an option instead of a query string.
+**Prevention:** Explicitly validate user input before passing it to commands that don't support `--`. Ensure the string does not start with a `-` by using `hasPrefix("-")` after trimming whitespace. Always throw a clear validation error, such as `ToolError.inputInvalid`.
