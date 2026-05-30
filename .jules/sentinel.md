@@ -1,0 +1,4 @@
+## 2024-06-25 - Prevent Option Injection in SpotlightTool
+**Vulnerability:** Command option injection vulnerability in `SpotlightTool` executing `/usr/bin/mdfind`. A user-provided query starting with a dash (`-`) could be interpreted as an option flag by `mdfind` despite being placed at the end of the argument array and preceded by `--`.
+**Learning:** The `mdfind` command does not respect the `--` option terminator. Passing a dash-prefixed string via `Process()` will execute it as an option instead of a query string, leading to command failures or unintended option execution.
+**Prevention:** Explicitly validate that user-provided arguments intended to be strings do not start with a dash (`-`), especially for commands like `mdfind` that do not conform to standard option termination conventions.
