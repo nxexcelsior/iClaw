@@ -1,0 +1,4 @@
+## 2026-06-03 - Option Injection in mdfind
+**Vulnerability:** Option injection vulnerability in `SpotlightTool` due to user input starting with a dash (`-`) being passed directly to `mdfind`.
+**Learning:** The `mdfind` command does not support the `--` option terminator. This means that if user-provided strings begin with a dash, `mdfind` will interpret them as command-line options even if they appear at the end of the arguments list.
+**Prevention:** Always explicitly validate that user-provided arguments do not start with a dash (`-`) before passing them to `Process()` executing `mdfind` (or any other command that doesn't support `--`), throwing an input validation error if they do.
