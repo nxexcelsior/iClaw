@@ -1,0 +1,4 @@
+## 2026-06-04 - Option Injection Vulnerability in Process Arguments
+**Vulnerability:** The `SpotlightTool` passed user input directly as an argument to `/usr/bin/mdfind`. Even though it used the `--` option terminator to signal the end of options, `mdfind` does not support `--`. Consequently, if a user provided a query starting with `-`, `mdfind` interpreted it as an option flag, leading to option injection.
+**Learning:** Not all Unix commands support the standard `--` option terminator. When using `Process()` (or similar APIs like `exec`) to execute commands with user-provided arguments, relying on `--` is insufficient if the target binary doesn't parse it correctly.
+**Prevention:** Explicitly validate that user-provided arguments intended as positionals do not start with a dash (`-`). Throw an error or sanitize the input early in the execution flow to prevent option injection.
