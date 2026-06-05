@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Option Injection and Thread Blocking
+**Vulnerability:** SpotlightTool passed user input directly to `mdfind` arguments after a `--` separator. However, `mdfind` does not support the `--` option terminator, leading to command option injection if the user input starts with a dash (`-`). Additionally, asynchronous functions were using `Process.waitUntilExit()`, which blocks the cooperative thread pool.
+**Learning:** Utilities like `mdfind` do not universally support `--` to separate options from positional arguments. Using `Process.waitUntilExit()` in Swift structured concurrency can cause thread exhaustion.
+**Prevention:** Always validate that user input does not start with a `-` when passing arguments to system commands that do not support `--`. Replace `waitUntilExit()` with `withCheckedThrowingContinuation` and `task.terminationHandler` for proper asynchronous process execution.
