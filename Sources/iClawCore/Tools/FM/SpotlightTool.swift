@@ -17,6 +17,10 @@ struct SpotlightTool: Tool {
     var parameters: GenerationSchema { Arguments.generationSchema }
 
     func call(arguments input: SpotlightInput) async throws -> String {
+        if input.query.hasPrefix("-") {
+            throw ToolError.inputInvalid(reason: "Search query cannot begin with a dash (-).", suggestion: "Please remove the dash and try again.")
+        }
+
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
         task.arguments = ["--", input.query]
