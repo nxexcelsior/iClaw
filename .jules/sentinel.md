@@ -1,0 +1,4 @@
+## 2024-03-01 - Fix DNS-Rebinding in Ollama URLs
+**Vulnerability:** DNS-rebinding or spoofing vulnerabilities were possible due to hardcoded use of `localhost` in local Ollama service URLs (`http://localhost:11434`).
+**Learning:** Using `localhost` allows the OS to resolve the name, which could potentially be intercepted or rebound by a malicious service, or mistakenly resolved to an IPv6 stack that isn't running the local service properly. The memory guidelines explicitly mandate using `127.0.0.1`.
+**Prevention:** Always hardcode `127.0.0.1` instead of `localhost` for explicitly local on-device connections to ensure tight loopback confinement without reliance on DNS.
