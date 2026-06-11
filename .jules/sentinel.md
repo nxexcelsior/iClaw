@@ -1,0 +1,4 @@
+## 2024-03-24 - [CRITICAL] Fix mdfind option injection
+**Vulnerability:** The `SpotlightTool` used `/usr/bin/mdfind` to execute searches and mistakenly used `--` as an option terminator before appending user input. Since `mdfind` does not support `--`, any input starting with a dash was interpreted as an option (e.g., `-name`), allowing command option injection.
+**Learning:** Utilities that do not conform to standard POSIX argument parsing (where `--` terminates options) require strict input validation to prevent user input from being parsed as options.
+**Prevention:** Explicitly block user input starting with a dash (`-`) when constructing arguments for `mdfind` or other non-POSIX compliant commands, and avoid using `task.waitUntilExit()` in asynchronous Swift code to prevent thread blocking.
