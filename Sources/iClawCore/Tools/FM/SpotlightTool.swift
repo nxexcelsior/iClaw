@@ -17,17 +17,27 @@ struct SpotlightTool: Tool {
     var parameters: GenerationSchema { Arguments.generationSchema }
 
     func call(arguments input: SpotlightInput) async throws -> String {
+        let trimmedQuery = input.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedQuery.hasPrefix("-") {
+            throw ToolError.inputInvalid(
+                reason: "Invalid query: queries cannot start with a dash.",
+                suggestion: "Please provide a valid search query without dash prefixes."
+            )
+        }
+
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        task.arguments = ["--", input.query]
+        task.arguments = [trimmedQuery]
 
         let pipe = Pipe()
         task.standardOutput = pipe
 
+        task.terminationHandler = { _ in } // optional cleanup
         try task.run()
-        task.waitUntilExit()
 
+        // Read data before waiting to prevent deadlocks if the output buffer fills up
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
         let output = String(data: data, encoding: .utf8) ?? ""
         let files = output.components(separatedBy: "\n").filter { !$0.isEmpty }.prefix(10)
 
