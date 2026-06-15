@@ -1,0 +1,4 @@
+## 2024-05-30 - Option Injection in Command Line Tools
+**Vulnerability:** In `SpotlightTool.swift` and potentially other command executions (like `TechSupportTool.swift`), user-provided arguments are passed directly to `Process().arguments`. Since macOS CLI tools like `mdfind` do not support the `--` terminator, if user input starts with a dash (`-`), it can be parsed as an unintended option leading to option injection vulnerabilities.
+**Learning:** We cannot rely on `--` to sanitize input for all shell commands, especially `mdfind` and `ps`. The application needs explicit validation to reject inputs starting with a dash if they are used as command arguments.
+**Prevention:** Always validate that user-provided values in `Process().arguments` do not start with a `-` when calling commands that don't support `--` termination.
