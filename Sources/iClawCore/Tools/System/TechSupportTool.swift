@@ -365,31 +365,31 @@ public struct TechSupportTool: CoreTool, Sendable {
 
         do {
             try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
+            guard let output = String(data: data, encoding: .utf8) else { return [] }
+
+            var cpuByPID: [pid_t: Double] = [:]
+            for line in output.split(separator: "\n") {
+                let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+                guard parts.count >= 2,
+                      let pid = pid_t(parts[0]),
+                      let cpu = Double(parts[1]) else { continue }
+                cpuByPID[pid] = cpu
+            }
+
+            return apps
+                .compactMap { (name, pid) -> (String, Double)? in
+                    guard let cpu = cpuByPID[pid], cpu > 0.0 else { return nil }
+                    return (name, cpu)
+                }
+                .sorted { $0.1 > $1.1 }
+                .prefix(5)
+                .map { $0 }
         } catch {
             return []
         }
 
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        guard let output = String(data: data, encoding: .utf8) else { return [] }
-
-        var cpuByPID: [pid_t: Double] = [:]
-        for line in output.split(separator: "\n") {
-            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard parts.count >= 2,
-                  let pid = pid_t(parts[0]),
-                  let cpu = Double(parts[1]) else { continue }
-            cpuByPID[pid] = cpu
-        }
-
-        return apps
-            .compactMap { (name, pid) -> (String, Double)? in
-                guard let cpu = cpuByPID[pid], cpu > 0.0 else { return nil }
-                return (name, cpu)
-            }
-            .sorted { $0.1 > $1.1 }
-            .prefix(5)
-            .map { $0 }
     }
 
     // MARK: - Running Apps
