@@ -1,0 +1,4 @@
+## 2024-06-18 - [CRITICAL] Fix option injection in mdfind via Process()
+**Vulnerability:** SpotlightTool was vulnerable to option injection because `mdfind` does not support the standard POSIX `--` argument terminator. User-provided queries could be interpreted as command-line options if they started with a dash (e.g., `-name`), allowing unintended behaviors or bypasses.
+**Learning:** Commands that do not support `--` as an option terminator are inherently vulnerable to option injection if user input is passed as a trailing argument without explicit prefix validation. We must manually validate that the input does not begin with a dash before passing it to `Process()`.
+**Prevention:** Always validate that user-provided arguments do not start with a dash (`-`) when using `Process()` for commands that lack `--` support. Throw a `ToolError.inputInvalid` if validation fails to fail securely.
