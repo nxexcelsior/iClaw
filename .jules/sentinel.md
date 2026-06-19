@@ -1,0 +1,4 @@
+## 2026-06-19 - Prevent option injection and thread blocking in mdfind
+**Vulnerability:** SpotlightTool was vulnerable to option injection because it allowed queries to start with '-', which mdfind would interpret as flags. It also used a blocking 'task.waitUntilExit()' and a pipe read that could deadlock if the pipe buffer filled up.
+**Learning:** When using Process(), args passed to commands that don't support '--' can result in unintended option injection, and waitUntilExit blocks the Swift asynchronous cooperative thread pool while readDataToEndOfFile() after run() can cause pipe deadlocks.
+**Prevention:** Explicitly reject arguments that start with '-' if the tool doesn't support '--', and always use withCheckedThrowingContinuation and an asynchronous readabilityHandler to safely run and collect Process output.
