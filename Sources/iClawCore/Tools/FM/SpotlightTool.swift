@@ -17,9 +17,14 @@ struct SpotlightTool: Tool {
     var parameters: GenerationSchema { Arguments.generationSchema }
 
     func call(arguments input: SpotlightInput) async throws -> String {
+        let trimmedQuery = input.query.trimmingCharacters(in: .whitespaces)
+        if trimmedQuery.hasPrefix("-") {
+            throw ToolError.inputInvalid(reason: "Invalid query format.", suggestion: "Remove the leading dash (-).")
+        }
+
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        task.arguments = ["--", input.query]
+        task.arguments = [trimmedQuery]
 
         let pipe = Pipe()
         task.standardOutput = pipe
