@@ -1,0 +1,4 @@
+## 2025-01-08 - [Spotlight Option Injection via mdfind]
+**Vulnerability:** Option injection in `SpotlightTool.swift` due to passing user input to `mdfind` which does not support the `--` terminator.
+**Learning:** Even when passing arguments as array elements to `Process()`, commands like `mdfind` will interpret elements starting with `-` as options, and since it lacks support for `--` to terminate option parsing, this allows users to inject unintended options.
+**Prevention:** Explicitly validate that user-provided arguments intended as plain values (e.g., search queries) do not start with a dash (`-`) before passing them to the command, especially for commands that do not support the `--` terminator.
