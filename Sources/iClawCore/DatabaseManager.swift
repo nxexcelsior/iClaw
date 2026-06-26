@@ -220,30 +220,9 @@ public final class DatabaseManager: Sendable {
 
     /// FTS5 keyword search with prefix matching. Returns memories ordered by recency.
     public func searchMemoriesText(query: String, limit: Int = 20, offset: Int = 0) async throws -> [(memory: Memory, snippet: String?)] {
-        // Sanitize query: strip FTS5 special operators to prevent syntax errors
-        let sanitized = query
-            .replacingOccurrences(of: "\"", with: "")
-            .replacingOccurrences(of: "*", with: "")
-            .replacingOccurrences(of: ":", with: "")
-            .replacingOccurrences(of: "^", with: "")
-            .replacingOccurrences(of: "(", with: "")
-            .replacingOccurrences(of: ")", with: "")
-            .replacingOccurrences(of: "{", with: "")
-            .replacingOccurrences(of: "}", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !sanitized.isEmpty else { return [] }
-
-        // Split into words, drop FTS5 boolean operators, keep only alphanumeric words
-        let reserved: Set<String> = ["AND", "OR", "NOT", "NEAR"]
-        let words = sanitized.split(separator: " ")
-            .map { String($0) }
-            .filter { word in
-                let upper = word.uppercased()
-                return !reserved.contains(upper) && word.rangeOfCharacter(from: .alphanumerics) != nil
-            }
-        guard !words.isEmpty else { return [] }
-        let terms = words.map { "\($0)*" }.joined(separator: " ")
+        guard let pattern = FTS5Pattern(matchingAllPrefixesIn: query) else {
+            return []
+        }
 
         return try await dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
@@ -253,7 +232,7 @@ public final class DatabaseManager: Sendable {
                 WHERE memories_fts MATCH ?
                 ORDER BY m.created_at DESC
                 LIMIT ? OFFSET ?
-                """, arguments: [terms, limit, offset])
+                """, arguments: [pattern, limit, offset])
 
             return rows.map { row in
                 let memory = Memory(
