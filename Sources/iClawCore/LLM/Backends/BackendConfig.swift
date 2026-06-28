@@ -23,7 +23,7 @@ public struct BackendConfig: Codable, Sendable, Equatable {
     // MARK: - Ollama Settings (auto-detected)
 
     /// Base URL for the Ollama HTTP API.
-    public var ollamaBaseURL: String = "http://localhost:11434"
+    public var ollamaBaseURL: String = "http://127.0.0.1:11434"
 
     /// Auto-detected model name (e.g. "llama3.2", "qwen2.5-coder:latest").
     public var ollamaModelName: String = ""
@@ -54,6 +54,6 @@ public struct BackendConfig: Codable, Sendable, Equatable {
 
     /// The parsed base URL for Ollama, or the default if invalid.
     public var ollamaURL: URL {
-        URL(string: ollamaBaseURL) ?? URL(string: "http://localhost:11434")!
+        URL(string: ollamaBaseURL) ?? URL(string: "http://127.0.0.1:11434")!
     }
 }
