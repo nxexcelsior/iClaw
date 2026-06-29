@@ -75,7 +75,7 @@ public actor OllamaStatus {
     ///
     /// Priority: warm model in VRAM → best downloaded model by preference ranking.
     /// Returns `nil` if Ollama is not installed, not running, or has no models.
-    public func autoDetect(baseURL: URL = URL(string: "http://localhost:11434")!) async -> DetectedModel? {
+    public func autoDetect(baseURL: URL = URL(string: "http://127.0.0.1:11434")!) async -> DetectedModel? {
         let health = await check(baseURL: baseURL)
         guard case .running(_, let models) = health, !models.isEmpty else { return nil }
 
