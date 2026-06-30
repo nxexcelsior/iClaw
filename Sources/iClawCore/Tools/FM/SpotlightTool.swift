@@ -17,17 +17,28 @@ struct SpotlightTool: Tool {
     var parameters: GenerationSchema { Arguments.generationSchema }
 
     func call(arguments input: SpotlightInput) async throws -> String {
+        // Prevent option injection (mdfind doesn't support --)
+        guard !input.query.trimmingCharacters(in: .whitespaces).hasPrefix("-") else {
+            throw ToolError.inputInvalid(
+                reason: "Search queries cannot start with a dash to prevent command option injection.",
+                suggestion: "Remove the leading dash or enclose the query in quotes."
+            )
+        }
+
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        task.arguments = ["--", input.query]
+        task.arguments = [input.query]
 
         let pipe = Pipe()
         task.standardOutput = pipe
 
         try task.run()
+
+        // Read pipe data before waitUntilExit to prevent deadlocks when output is large
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+
         task.waitUntilExit()
 
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         let output = String(data: data, encoding: .utf8) ?? ""
         let files = output.components(separatedBy: "\n").filter { !$0.isEmpty }.prefix(10)
 

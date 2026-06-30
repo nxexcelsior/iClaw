@@ -1,0 +1,4 @@
+## 2024-05-24 - Option Injection and Pipe Deadlock in SpotlightTool
+**Vulnerability:** SpotlightTool executes `mdfind -- [query]`. However, since `mdfind` doesn't interpret `--` as an option terminator, queries starting with `-` are treated as command line options (option injection). Additionally, `task.waitUntilExit()` was called before reading from the output pipe, leading to a pipe deadlock if the output exceeds the pipe buffer size.
+**Learning:** `mdfind` has idiosyncratic argument parsing and ignores `--`. Furthermore, calling `task.waitUntilExit()` before reading the output pipe will deadlock the application if the output buffer fills up before the process finishes.
+**Prevention:** Explicitly validate that user-provided arguments do not start with a dash (`-`) before passing them to `Process`. Always read pipe data (e.g., using `pipe.fileHandleForReading.readDataToEndOfFile()`) before calling `task.waitUntilExit()`.
